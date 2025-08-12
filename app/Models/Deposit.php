@@ -1,0 +1,116 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
+
+class Deposit extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'wallet_id',
+        'amount_cents',
+        'status',
+        'payment_method',
+        'external_id',
+        'notes',
+        'metadata',
+        'processed_at',
+    ];
+
+    protected $casts = [
+        'amount_cents' => 'integer',
+        'metadata' => 'array',
+        'processed_at' => 'datetime',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
+    ];
+
+    // Relationships
+    public function wallet(): BelongsTo
+    {
+        return $this->belongsTo(Wallet::class);
+    }
+
+    public function ledgerEntries(): MorphMany
+    {
+        return $this->morphMany(LedgerEntry::class, 'reference');
+    }
+
+    // Accessors & Mutators
+    public function getAmountAttribute(): float
+    {
+        return $this->amount_cents / 100;
+    }
+
+    public function setAmountAttribute(float $value): void
+    {
+        $this->amount_cents = (int) ($value * 100);
+    }
+
+    // Helper Methods
+    public function isPending(): bool
+    {
+        return $this->status === 'pending';
+    }
+
+    public function isCompleted(): bool
+    {
+        return $this->status === 'completed';
+    }
+
+    public function isFailed(): bool
+    {
+        return $this->status === 'failed';
+    }
+
+    public function getFormattedAmount(): string
+    {
+        return '$' . number_format($this->amount, 2);
+    }
+
+    public function markAsCompleted(): bool
+    {
+        $this->status = 'completed';
+        $this->processed_at = now();
+        
+        return $this->save();
+    }
+
+    public function markAsFailed(string $reason = null): bool
+    {
+        $this->status = 'failed';
+        $this->processed_at = now();
+        
+        if ($reason) {
+            $this->notes = $reason;
+        }
+        
+        return $this->save();
+    }
+
+    // Scopes
+    public function scopePending($query)
+    {
+        return $query->where('status', 'pending');
+    }
+
+    public function scopeCompleted($query)
+    {
+        return $query->where('status', 'completed');
+    }
+
+    public function scopeFailed($query)
+    {
+        return $query->where('status', 'failed');
+    }
+
+    public function scopeForWallet($query, $walletId)
+    {
+        return $query->where('wallet_id', $walletId);
+    }
+}
